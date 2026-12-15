@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     'simple_history',
     'django_extensions',
 
+    'apps.common',
     'apps.users.apps.UsersConfig',
     'apps.ingresos',
     'apps.gastos',
