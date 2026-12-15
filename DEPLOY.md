@@ -35,6 +35,7 @@ Desde `tdobackend/`:
 venv\Scripts\python.exe -m pip install -r requirements.prod.txt
 venv\Scripts\python.exe manage.py migrate
 venv\Scripts\python.exe manage.py collectstatic --noinput
+venv\Scripts\python.exe manage.py verify_media_storage
 venv\Scripts\python.exe manage.py check --deploy
 ```
 
@@ -70,6 +71,17 @@ Tambien debe enrutar:
 - `/api/` -> Gunicorn/Django
 - `/admin/` -> Gunicorn/Django
 - `/media/` -> directorio persistente
+
+Para `media/`, la persistencia real minima en servidor es:
+
+- `DJANGO_MEDIA_ROOT=/var/www/tallerdeotto/media`
+- ese directorio debe sobrevivir reinicios y deploys
+- el usuario del proceso Django y Nginx debe poder leerlo
+- Django debe poder escribirlo
+- ejecutar `manage.py verify_media_storage` como el usuario de Django para comprobar
+  escritura, lectura y limpieza en ese momento. El comando no verifica persistencia.
+- despues de redesplegar, confirmar que la misma imagen subida antes del despliegue
+  sigue en el directorio y abre por su URL publica
 
 ## 4. Riesgos pendientes
 

@@ -51,6 +51,7 @@ Comandos:
 venv/bin/python manage.py migrate
 venv/bin/python manage.py check --deploy
 venv/bin/python manage.py collectstatic --noinput
+venv/bin/python manage.py verify_media_storage
 ```
 
 ## 5. Frontend
@@ -79,8 +80,22 @@ npm run build
 - Verificar `GET /healthz/`
 - Verificar carga de imagenes en `/media/`
 - Crear un registro de prueba en contacto o trabajos
+- Subir un trabajo con imagen desde admin y confirmar que:
+  - el archivo aparece en `MEDIA_ROOT`
+  - la imagen abre por URL publica
+  - sigue disponible despues de reiniciar servicios
 
-## 8. Pendientes recomendados
+## 8. Persistencia de media
+
+- No guardar uploads en el repo para produccion
+- Usar `DJANGO_MEDIA_ROOT` fuera del codigo desplegado o como volumen persistente
+- Ejecutar `verify_media_storage` como el usuario de Django. Solo comprueba
+  escritura, lectura y limpieza actuales.
+- Despues de redesplegar, comprobar que la misma imagen del paso 7 sigue en
+  `MEDIA_ROOT` y abre por su URL publica sin volver a subirla
+- Si cambias de servidor, `media/` debe migrarse junto con la base
+
+## 9. Pendientes recomendados
 
 - Mover a PostgreSQL
 - Sacar `media/` versionado del repo
