@@ -305,3 +305,39 @@
     padding: 4rem 2rem;
     color: var(--muted);
 }
+
+.tr-empty {
+    padding: 1rem 0 0.5rem;
+}
+
+.tr-empty__card {
+    margin-top: 1.5rem;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 16px;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--ink);
+}
+
+.tr-empty__icon {
+    font-size: 1.8rem;
+    color: var(--brand-400);
+    margin-bottom: 0.9rem;
+}
+
+.tr-empty__card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+}
+
+.tr-media__missing {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 0.5rem;
+    color: var(--ink-secondary);
+    text-align: center;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
