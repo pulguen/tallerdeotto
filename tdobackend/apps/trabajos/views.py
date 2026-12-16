@@ -1,5 +1,6 @@
 # apps/trabajos/views.py
 import logging
+from copy import copy
 
 from rest_framework import viewsets, permissions, serializers, status
 from rest_framework.exceptions import APIException
@@ -132,9 +133,24 @@ class TrabajoViewSet(viewsets.ModelViewSet):
                 if not create:
                     work = get_object_or_404(Trabajo.objects.select_for_update(), pk=self.get_object().pk)
                 if gallery_only is None:
+                    # Multipart no representa listas vacías con claves repetidas.
+                    clear_tags = hasattr(data, 'getlist') and data.getlist('tag_ids') == ['[]']
+                    if clear_tags:
+                        data = copy(data)
+                        del data['tag_ids']
                     serializer = self.get_serializer(work, data=data, partial=partial)
                     serializer.is_valid(raise_exception=True)
-                    tags = serializer.validated_data.pop('tag_ids', None)
+                    tags = serializer.validated_data.pop('tag_ids', [] if clear_tags else None)
+                    if tags:
+                        requested = set(tags)
+                        valid_ids = {pk for pk in requested if 0 < pk < 2**63}
+                        found = set(Tag.objects.select_for_update().filter(
+                            pk__in=valid_ids
+                        ).values_list('pk', flat=True))
+                        if requested != found:
+                            raise serializers.ValidationError({
+                                'tag_ids': ['Una o más etiquetas no existen.']
+                            })
                     # Registrar también las subidas del campo anterior para compensar un rollback.
                     legacy = serializer.validated_data.get('image')
                     if legacy:
@@ -184,4 +200,4 @@ class TagViewSet(viewsets.ModelViewSet):
     queryset = Tag.objects.all()
     from .serializers import TagSerializer
     serializer_class = TagSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [PublicReadAdminWrite]

@@ -10,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APITransactionTestCase
 
-from .models import Trabajo, TrabajoImagen
+from .models import Tag, Trabajo, TrabajoImagen
 
 
 def upload():
@@ -125,3 +125,75 @@ class GalleryTests(APITransactionTestCase):
         self.assertPrincipal(self.a)
         self.assertEqual(self.work.imagenes.count(), 1)
         self.assertTrue(Path(self.a.image.path).exists())
+
+
+class TagTests(APITransactionTestCase):
+    url = "/api/trabajos/tags/"
+
+    def setUp(self):
+        self.first = Tag.objects.create(nombre="Uno", slug="uno")
+        self.second = Tag.objects.create(nombre="Dos", slug="dos")
+        self.work = Trabajo.objects.create(title="Original", description="Prueba")
+        self.detail = f"/api/trabajos/{self.work.pk}/"
+        self.authenticate("Admin")
+
+    def authenticate(self, role):
+        user = None
+        if role:
+            user, _ = get_user_model().objects.get_or_create(
+                username=role, defaults={"is_staff": role in ("Staff", "Super"),
+                                         "is_superuser": role == "Super"}
+            )
+            if role != "Super":
+                user.groups.add(Group.objects.get_or_create(name=role)[0])
+        self.client.force_authenticate(user)
+
+    def test_public_read_and_admin_write(self):
+        for role in (None, "Cliente", "Staff", "Admin", "Super"):
+            with self.subTest(role=role):
+                self.authenticate(role)
+                allowed = role in ("Admin", "Super")
+                tag = Tag.objects.create(nombre=f"Tag{role}", slug=f"tag-{role}")
+                detail = f"{self.url}{tag.pk}/"
+                payload = {"nombre": f"Nueva{role}", "slug": f"nueva-{role}"}
+                self.assertEqual(self.client.get(self.url).status_code, 200)
+                self.assertEqual(self.client.get(detail).status_code, 200)
+                for response, code in (
+                    (self.client.post(self.url, payload), 201),
+                    (self.client.put(detail, {"nombre": f"Editada{role}", "slug": tag.slug}), 200),
+                    (self.client.patch(detail, {"color": "#123456"}), 200),
+                    (self.client.delete(detail), 204),
+                ):
+                    self.assertIn(response.status_code, (code,) if allowed else (401, 403))
+                self.assertEqual(Tag.objects.filter(pk=tag.pk).exists(), not allowed)
+
+    def test_omit_replace_and_clear(self):
+        for fmt in ("json", "multipart"):
+            for method in (self.client.put, self.client.patch):
+                with self.subTest(fmt=fmt, method=method.__name__):
+                    self.work.tags.set([self.first])
+                    base = {"title": "Título", "description": "Prueba"}
+                    for changes, expected in (
+                        ({}, [self.first]),
+                        ({"tag_ids": [self.first.pk, self.second.pk]}, [self.first, self.second]),
+                        ({"tag_ids": [self.second.pk]}, [self.second]),
+                        ({"tag_ids": [] if fmt == "json" else "[]"}, []),
+                    ):
+                        response = method(self.detail, {**base, **changes}, format=fmt)
+                        self.assertEqual(response.status_code, 200, response.data)
+                        self.assertCountEqual(self.work.tags.all(), expected)
+
+    def test_bad_ids_and_gallery_failure_preserve_associations(self):
+        self.work.tags.add(self.first)
+        for fmt in ("json", "multipart"):
+            for changes in ({"tag_ids": [self.second.pk, 999999]},
+                            {"tag_ids": [2**63]},
+                            {"tag_ids": [self.second.pk], "principal_new_index": 1}):
+                with self.subTest(fmt=fmt, changes=changes):
+                    response = self.client.patch(self.detail, {"title": "Cambio", **changes}, format=fmt)
+                    self.assertEqual(response.status_code, 400)
+                    if "principal_new_index" not in changes:
+                        self.assertIn("tag_ids", response.data)
+                    self.work.refresh_from_db()
+                    self.assertEqual(self.work.title, "Original")
+                    self.assertEqual(list(self.work.tags.all()), [self.first])

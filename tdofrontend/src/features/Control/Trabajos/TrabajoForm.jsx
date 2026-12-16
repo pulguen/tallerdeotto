@@ -61,10 +61,8 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                 destacado: trabajo.destacado,
                 orden: trabajo.orden || 0
             });
-            if (trabajo.tags) {
-                setSelectedTags(trabajo.tags.map(t => t.id));
-            }
         }
+        setSelectedTags((trabajo?.tags || []).map(tag => tag.id));
         const images = trabajo?.imagenes || [];
         setRemovedIds([]);
         setGallery(images);
@@ -119,6 +117,9 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
             data.append(key, formData[key]);
         });
 
+        if (selectedTags.length === 0 && trabajo?.tags?.length) {
+            data.append('tag_ids', '[]');
+        }
         selectedTags.forEach(tagId => {
             data.append('tag_ids', tagId);
         });
