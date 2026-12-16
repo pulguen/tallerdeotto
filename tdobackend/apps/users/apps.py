@@ -1,20 +1,31 @@
 # apps/users/apps.py
-from django.apps import AppConfig
+from django.apps import AppConfig, apps as global_apps
+from django.contrib.auth.management import create_permissions
+from django.db import router, transaction
+from django.db.models.signals import post_migrate
+
 
 class UsersConfig(AppConfig):
     name = 'apps.users'
     verbose_name = 'Users'
 
     def ready(self):
-        # Conectamos la señal *dentro* de ready, cuando las apps ya están cargadas
-        from django.db.models.signals import post_migrate
         post_migrate.connect(self.create_default_groups, sender=self)
 
     @staticmethod
-    def create_default_groups(sender, **kwargs):
-        # ---> importamos aquí, no al nivel de módulo <---
-        from django.contrib.auth.models import Group, Permission
-        from django.contrib.contenttypes.models import ContentType
+    def create_default_groups(sender, using, apps=global_apps, **kwargs):
+        # Una migración parcial puede no incluir todavía todos los modelos.
+        required = {"auth.group", "auth.permission", "contenttypes.contenttype",
+                    "users.customuser", "ingresos.ingreso"}
+        if not required.issubset(model._meta.label_lower for model in apps.get_models()):
+            return
+
+        Group = apps.get_model("auth", "Group")
+        Permission = apps.get_model("auth", "Permission")
+        ContentType = apps.get_model("contenttypes", "ContentType")
+        if not all(router.allow_migrate_model(using, model)
+                   for model in (Group, Permission, ContentType)):
+            return
 
         group_defs = {
             'Admin': {
@@ -31,14 +42,22 @@ class UsersConfig(AppConfig):
             },
         }
 
-        for group_name, cfg in group_defs.items():
-            group, _ = Group.objects.get_or_create(name=group_name)
-            for app_label, model in cfg['models']:
-                ct = ContentType.objects.get(app_label=app_label, model=model)
-                for action in cfg['perms']:
-                    codename = f"{action}_{model}"
-                    try:
-                        perm = Permission.objects.get(content_type=ct, codename=codename)
-                        group.permissions.add(perm)
-                    except Permission.DoesNotExist:
-                        continue
+        with transaction.atomic(using=using):
+            # post_migrate se emite por aplicación. No asumimos que auth ya corrió.
+            for label in ("users", "ingresos"):
+                create_permissions(
+                    global_apps.get_app_config(label), using=using, apps=apps, verbosity=0
+                )
+
+            for name, config in group_defs.items():
+                group, _ = Group.objects.using(using).get_or_create(name=name)
+                permissions = [
+                    Permission.objects.using(using).get(
+                        content_type__app_label=label,
+                        content_type__model=model,
+                        codename=f"{action}_{model}",
+                    )
+                    for label, model in config["models"]
+                    for action in config["perms"]
+                ]
+                group.permissions.add(*permissions)

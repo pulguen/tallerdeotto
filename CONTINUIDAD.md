@@ -1,7 +1,10 @@
-# Taller de Otto · Cierre de TDO-002
+# Taller de Otto · TDO-003 Seguridad y estabilidad
 
-Rama `chore/tdo-002-consolidacion-inicial` desde `b13b167`. TDO-002A a
-TDO-002G completadas. TDO-002H cerró la consolidación en `6d50e7d`.
+Rama `fix/tdo-003-seguridad-estabilidad` desde `efe1f06`.
+
+TDO-003A corrigió la inicialización de grupos en `post_migrate`. La señal usa
+el estado migrado y el alias recibido para crear primero los permisos de Django.
+Conserva la matriz vigente y las asignaciones adicionales.
 
 ## Consolidación
 
@@ -18,19 +21,17 @@ TDO-002G completadas. TDO-002H cerró la consolidación en `6d50e7d`.
 
 ## Validaciones y límites
 
-- Django check y verificación de almacenamiento temporal satisfactorios.
-  En TDO-002I pasaron 10 pruebas de trabajos con base en memoria y multimedia
-  temporal. Las señales quedaron activas al mover `apps.users.apps.UsersConfig`
-  al final de `INSTALLED_APPS` sólo en el proceso de pruebas.
+- TDO-003A pasó Django check, 10 pruebas de trabajos y 3 de inicialización
+  con señales activas y orden normal. Dos ejecuciones de migrate por alias
+  en dos bases vacías en memoria conservaron 3 grupos y 12 asignaciones
+  sin duplicados. No se probó PostgreSQL.
 - Build correcto con advertencia de Vite por bundles mayores a 500 kB.
   Chrome a 390 y 1280 px con API simulada cubrió cancelación y reintento,
   navegación por teclado, contacto y destacados. No se enviaron mensajes.
 - TDO-002H verificó los siete commits y `git diff --check` desde la base.
 
-## Próxima etapa · TDO-003
+## Pendientes
 
-- Revisar la señal `post_migrate` de usuarios que falla por un `ContentType`
-  ausente en una base nueva. Repetir las pruebas con el orden habitual de apps.
 - Validar permisos del panel y la API con usuarios reales de prueba. La gestión
   de trabajos exige grupo Admin o superusuario. Staff por sí solo no alcanza.
 - Probar frontend y backend juntos, incluida la galería desde el panel.
