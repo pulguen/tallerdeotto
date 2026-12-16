@@ -1,4 +1,5 @@
 // src/features/Home/Header/HeaderHome.jsx
+import { useNavigate } from 'react-router-dom';
 import './HeaderHome.css';
 import CustomButton from "../../../common/Components/Button/CustomButton";
 
@@ -10,6 +11,13 @@ const HeaderHome = () => {
   );
 
   const whatsappLink = `https://wa.me/${whatsappNumber}?text=${whatsappMessage}`;
+
+  const navigate = useNavigate();
+  const handleContactClick = (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    navigate('/#contacto');
+  };
 
   return (
     <header className="hero">
@@ -66,6 +74,7 @@ const HeaderHome = () => {
               as="a"
               href="#contacto"
               variant="outline-primary"
+              onClick={handleContactClick}
               startIcon={<i className="fa-regular fa-envelope" aria-hidden="true" />}
             >
               Enviar mensaje

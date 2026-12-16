@@ -1,5 +1,7 @@
 // src/features/Home/Home.jsx
 
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import './Home.css';
 
 import ServiciosDestacados from './ServiciosDestacados/ServiciosDestacados';
@@ -12,6 +14,32 @@ import Skills from './Skills/Skills';
 import ContactHome from './ContactHome/ContactHome';
 
 const Home = () => {
+  const { hash, key } = useLocation();
+
+  useEffect(() => {
+    if (!hash) return;
+    const section = document.getElementById(hash.slice(1));
+    if (!section) return;
+
+    // El menú desplegado cambia la posición de las secciones hasta terminar de cerrar.
+    let cancelled = false;
+    const frame = requestAnimationFrame(async () => {
+      const menu = document.getElementById('responsive-navbar-nav');
+      const transitions = menu?.getAnimations?.() ?? [];
+      await Promise.allSettled(transitions.map(animation => animation.finished));
+      if (cancelled) return;
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+      const target = hash === '#contacto' ? section.querySelector('#nombre') : section;
+      target?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [hash, key]);
+
   return (
     <div className="contenedor-home home-page">
       {/* Hero: full-width */}
@@ -45,7 +73,7 @@ const Home = () => {
       </section>
 
       {/* Banner Básico Store + título */}
-      <section className="home-section">
+      <section className="home-section" id="tienda" tabIndex={-1}>
         <div className="page-container">
           <h2 className="home-section__title">Productos destacados</h2>
           <BasicoStoreBanner />
@@ -53,7 +81,7 @@ const Home = () => {
       </section>
 
       {/* Contacto */}
-      <section className="home-section home-section--flush" id="contacto">
+      <section className="home-section home-section--flush">
         <ContactHome />
       </section>
 

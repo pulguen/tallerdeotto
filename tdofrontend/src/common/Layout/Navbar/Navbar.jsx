@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import logo from '../../../assets/logoheader.png';
 import { SERVICIOS_DESTACADOS_DEFAULT } from '../../../features/Home/ServiciosDestacados/ServiciosDestacadosData';
@@ -9,9 +10,9 @@ const CustomNavbar = () => {
   const { cartCount, openCart } = useCart();
 
   return (
-    <Navbar bg="dark" variant="dark" expand="lg">
+    <Navbar bg="dark" variant="dark" expand="lg" collapseOnSelect>
       <Container className="position-relative">
-        <Navbar.Toggle aria-controls="responsive-navbar-nav" className="icono-menu">
+        <Navbar.Toggle label="Abrir o cerrar menú" aria-controls="responsive-navbar-nav" className="icono-menu">
           <div className="contenedor-icon-menu">
             <span className="icon-menu1"></span>
             <span className="icon-menu2"></span>
@@ -37,8 +38,8 @@ const CustomNavbar = () => {
 
         <Navbar.Collapse id="responsive-navbar-nav">
           <Nav className="me-auto">
-            <Nav.Link href="/" className="text-white">Home</Nav.Link>
-            <Nav.Link href="/about" className="text-white">Tienda</Nav.Link>
+            <Nav.Link href="/" className="text-white">Inicio</Nav.Link>
+            <Nav.Link as={Link} to="/#tienda" eventKey="tienda" className="text-white">Tienda</Nav.Link>
 
             <NavDropdown title="Servicios" id="servicios-nav-dropdown" className="text-white">
               {SERVICIOS_DESTACADOS_DEFAULT.map((service) => (
@@ -49,17 +50,22 @@ const CustomNavbar = () => {
             </NavDropdown>
 
             <Nav.Link href="/portafolio" className="text-white">Portafolio</Nav.Link>
-            <Nav.Link href="#contacto" className="text-white">Contacto</Nav.Link>
+            <Nav.Link as={Link} to="/#contacto" eventKey="contacto" className="text-white">Contacto</Nav.Link>
 
             <NavDropdown title="Productos" id="basic-nav-dropdown" className="text-white">
-              <NavDropdown.Item href="#action/3.1">Remeras</NavDropdown.Item>
-              <NavDropdown.Item href="#action/3.2">Buzos</NavDropdown.Item>
-              <NavDropdown.Item href="#action/3.2">Camperas</NavDropdown.Item>
-              <NavDropdown.Item href="#action/3.2">Gorras</NavDropdown.Item>
-              <NavDropdown.Item href="#action/3.2">Pilusos</NavDropdown.Item>
-              <NavDropdown.Item href="#action/3.2">Rockys</NavDropdown.Item>
+              <NavDropdown.Item as={Link} to="/#tienda" eventKey="tienda">Remeras</NavDropdown.Item>
               <NavDropdown.Divider />
-              <NavDropdown.Item href="#action/3.4">Insumos</NavDropdown.Item>
+              <NavDropdown.Header>Consultar por WhatsApp</NavDropdown.Header>
+              {['Buzos', 'Camperas', 'Gorras', 'Pilusos', 'Rockys', 'Insumos'].map(producto => (
+                <NavDropdown.Item
+                  key={producto}
+                  href={`https://wa.me/5491123321006?text=${encodeURIComponent(`Hola, quisiera consultar por ${producto.toLowerCase()}.`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {producto}
+                </NavDropdown.Item>
+              ))}
             </NavDropdown>
           </Nav>
         </Navbar.Collapse>

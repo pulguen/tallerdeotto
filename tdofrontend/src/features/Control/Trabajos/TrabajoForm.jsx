@@ -1,8 +1,22 @@
-// tdofrontend/src/features/Control/Trabajos/TrabajoForm.jsx
 import React, { useState, useEffect } from 'react';
 import axios from '../../../context/customAxios';
 import Swal from 'sweetalert2';
 import CustomButton from '../../../common/Components/Button/CustomButton';
+
+const ImagePreview = ({ image }) => {
+    const [preview, setPreview] = useState(null);
+    useEffect(() => {
+        if (!image.file) return;
+        const url = URL.createObjectURL(image.file);
+        setPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [image.file]);
+
+    return <img src={image.file ? preview : image.image_url || image.image}
+        alt={image.file ? 'Imagen nueva' : 'Imagen guardada'}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px',
+            border: image.file ? '2px solid var(--brand-500)' : undefined }} />;
+};
 
 const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
     const isEditing = !!trabajo;
@@ -16,17 +30,15 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
         orden: 0
     });
 
-    // Estado para tags
     const [availableTags, setAvailableTags] = useState([]);
     const [selectedTags, setSelectedTags] = useState([]);
-
-    // Estado para imágenes
-    const [newImages, setNewImages] = useState([]); // Archivos File
-    const [newImagesPreview, setNewImagesPreview] = useState([]); // URLs preview
-
+    const [gallery, setGallery] = useState([]);
+    const [removedIds, setRemovedIds] = useState([]);
+    const [selected, setSelected] = useState(null);
+    const principal = gallery.find(img => img === selected) || gallery[0];
+    const nextId = React.useRef(0);
     const [submitting, setSubmitting] = useState(false);
 
-    // Cargar tags disponibles
     useEffect(() => {
         const fetchTags = async () => {
             try {
@@ -49,11 +61,12 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                 destacado: trabajo.destacado,
                 orden: trabajo.orden || 0
             });
-            // Cargar tags seleccionados
-            if (trabajo.tags) {
-                setSelectedTags(trabajo.tags.map(t => t.id));
-            }
         }
+        setSelectedTags((trabajo?.tags || []).map(tag => tag.id));
+        const images = trabajo?.imagenes || [];
+        setRemovedIds([]);
+        setGallery(images);
+        setSelected(images.find(img => img.es_principal) || null);
     }, [trabajo]);
 
     const handleChange = (e) => {
@@ -65,32 +78,38 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
     };
 
     const handleTagToggle = (tagId) => {
-        setSelectedTags(prev => {
-            if (prev.includes(tagId)) {
-                return prev.filter(id => id !== tagId);
-            }
-            return [...prev, tagId];
-        });
+        setSelectedTags(prev => (
+            prev.includes(tagId)
+                ? prev.filter(id => id !== tagId)
+                : [...prev, tagId]
+        ));
     };
 
-    const handleImageChange = (e) => {
-        if (e.target.files) {
-            const filesArray = Array.from(e.target.files);
-            setNewImages(prev => [...prev, ...filesArray]);
+    const handleImageChange = (event) => {
+        const added = Array.from(event.target.files, file => ({
+            file, key: `new-${nextId.current++}`
+        }));
+        setGallery(prev => [...prev, ...added]);
+        event.target.value = '';
+    };
 
-            // Generar previews
-            const filePreviews = filesArray.map(file => URL.createObjectURL(file));
-            setNewImagesPreview(prev => [...prev, ...filePreviews]);
+    const removeImage = async (image) => {
+        if (!image.file) {
+            const result = await Swal.fire({
+                icon: 'warning', title: 'Quitar imagen',
+                text: 'Se eliminará cuando guardes el trabajo.',
+                showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar'
+            });
+            if (!result.isConfirmed) return;
+            setRemovedIds(prev => [...prev, image.id]);
         }
-    };
-
-    const removeNewImage = (index) => {
-        setNewImages(prev => prev.filter((_, i) => i !== index));
-        setNewImagesPreview(prev => prev.filter((_, i) => i !== index));
+        setGallery(prev => prev.filter(item => item !== image));
+        if (image === selected) setSelected(null);
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitting) return;
         setSubmitting(true);
 
         const data = new FormData();
@@ -98,15 +117,21 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
             data.append(key, formData[key]);
         });
 
-        // Agregar Tags
+        if (selectedTags.length === 0 && trabajo?.tags?.length) {
+            data.append('tag_ids', '[]');
+        }
         selectedTags.forEach(tagId => {
             data.append('tag_ids', tagId);
         });
 
-        // Agregar Imágenes (solo nuevas)
-        newImages.forEach(file => {
-            data.append('images', file);
-        });
+        const added = gallery.filter(img => img.file);
+        added.forEach(img => data.append('images', img.file));
+        removedIds.forEach(id => data.append('remove_image_ids', id));
+        if (principal?.file) {
+            data.append('principal_new_index', added.indexOf(principal));
+        } else if (principal && !principal.es_principal) {
+            data.append('principal_image_id', principal.id);
+        }
 
         try {
             const config = {
@@ -115,15 +140,15 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
 
             if (isEditing) {
                 await axios.put(`trabajos/${trabajo.id}/`, data, config);
-                Swal.fire('Éxito', 'Trabajo actualizado correctamente', 'success');
+                Swal.fire('Exito', 'Trabajo actualizado correctamente', 'success');
             } else {
                 await axios.post('trabajos/', data, config);
-                Swal.fire('Éxito', 'Trabajo creado correctamente', 'success');
+                Swal.fire('Exito', 'Trabajo creado correctamente', 'success');
             }
             onSubmit();
         } catch (error) {
             console.error('Error al guardar:', error);
-            let msg = 'Ocurrió un error al guardar';
+            let msg = 'Ocurrio un error al guardar';
             if (error.response?.data?.detail) msg = error.response.data.detail;
             Swal.fire('Error', msg, 'error');
         } finally {
@@ -136,13 +161,12 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
             <div className="form-main-content">
                 <div className="trabajo-form-header">
                     <h2>{isEditing ? 'Editar Trabajo' : 'Nuevo Trabajo'}</h2>
-                    <p className="text-muted">Complete la información del proyecto</p>
+                    <p className="text-muted">Complete la informacion del proyecto</p>
                 </div>
 
                 <form id="workForm" onSubmit={handleSubmit} className="form-grid-2">
-                    {/* Título */}
                     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                        <label className="form-label">Título del Proyecto</label>
+                        <label className="form-label">Titulo del Proyecto</label>
                         <input
                             type="text"
                             name="title"
@@ -154,9 +178,8 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                         />
                     </div>
 
-                    {/* Tags / Categorías */}
                     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                        <label className="form-label">Etiquetas (Categorías)</label>
+                        <label className="form-label">Etiquetas (Categorias)</label>
                         <div className="tags-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                             {availableTags.map(tag => (
                                 <button
@@ -178,11 +201,10 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                                     {tag.nombre}
                                 </button>
                             ))}
-                            {availableTags.length === 0 && <p className="text-muted text-sm">No hay tags disponibles. (Contacte al admin)</p>}
+                            {availableTags.length === 0 && <p className="text-muted text-sm">No hay tags disponibles.</p>}
                         </div>
                     </div>
 
-                    {/* Cliente */}
                     <div className="form-group">
                         <label className="form-label">Cliente</label>
                         <input
@@ -195,9 +217,8 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                         />
                     </div>
 
-                    {/* Fecha */}
                     <div className="form-group">
-                        <label className="form-label">Fecha de Realización</label>
+                        <label className="form-label">Fecha de Realizacion</label>
                         <input
                             type="date"
                             name="fecha_realizacion"
@@ -207,9 +228,8 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                         />
                     </div>
 
-                    {/* Orden */}
                     <div className="form-group">
-                        <label className="form-label">Orden de Visualización</label>
+                        <label className="form-label">Orden de Visualizacion</label>
                         <input
                             type="number"
                             name="orden"
@@ -218,10 +238,9 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                             onChange={handleChange}
                             min="0"
                         />
-                        <small className="form-help">Menor número = aparece primero</small>
+                        <small className="form-help">Menor numero = aparece primero</small>
                     </div>
 
-                    {/* Checkbox Destacado */}
                     <div className="form-group checkbox-group" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <input
                             type="checkbox"
@@ -234,9 +253,8 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                         <label htmlFor="destacado" className="form-label mb-0" style={{ cursor: 'pointer' }}>Destacar en Home</label>
                     </div>
 
-                    {/* Descripción */}
                     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                        <label className="form-label">Descripción Detallada</label>
+                        <label className="form-label">Descripcion Detallada</label>
                         <textarea
                             name="description"
                             className="form-control"
@@ -247,16 +265,13 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                             placeholder="Describa el trabajo realizado..."
                         ></textarea>
                     </div>
-
                 </form>
             </div>
 
-            {/* Sidebar: Galería de Imágenes */}
             <div className="form-sidebar form-main-content">
                 <div className="form-group">
-                    <label className="form-section-title">Galería de Imágenes</label>
+                    <label className="form-section-title">Galeria de Imagenes</label>
 
-                    {/* Upload Area */}
                     <div className="upload-area" style={{ marginBottom: '1rem' }}>
                         <label htmlFor="image-upload" className="custom-file-upload" style={{
                             display: 'block',
@@ -268,10 +283,11 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                             color: 'var(--brand-500)'
                         }}>
                             <i className="fa-solid fa-cloud-arrow-up fa-lg mb-2"></i>
-                            <div>Agregar Imágenes</div>
+                            <div>Agregar Imagenes</div>
                         </label>
                         <input
                             id="image-upload"
+                            disabled={submitting}
                             type="file"
                             multiple
                             accept="image/*"
@@ -280,44 +296,64 @@ const TrabajoForm = ({ trabajo, onCancel, onSubmit }) => {
                         />
                     </div>
 
-                    {/* Preview Grid */}
                     <div className="gallery-preview-grid" style={{
                         display: 'grid',
                         gridTemplateColumns: 'repeat(2, 1fr)',
                         gap: '8px'
                     }}>
-                        {/* Imágenes existentes (si editamos) */}
-                        {isEditing && trabajo.imagenes && trabajo.imagenes.map(img => (
-                            <div key={img.id} className="gallery-item-preview" style={{ position: 'relative', aspectRatio: '1' }}>
-                                <img src={img.image_url || img.image} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }} />
-                                {img.es_principal && <div style={{ position: 'absolute', top: 2, left: 2, background: 'var(--brand-500)', color: 'white', fontSize: '0.6rem', padding: '2px 4px', borderRadius: '2px' }}>Principal</div>}
+                        {gallery.map((img) => (
+                            <div key={img.key ?? img.id} className="gallery-item-preview" style={{ position: 'relative', aspectRatio: '1' }}>
+                                <ImagePreview image={img} />
+                                <div style={{
+                                    position: 'absolute',
+                                    inset: 'auto 6px 6px 6px',
+                                    display: 'flex',
+                                    gap: '6px',
+                                    justifyContent: 'space-between'
+                                }}>
+                                    <button
+                                        disabled={submitting}
+                                        type="button"
+                                        onClick={() => setSelected(img)}
+                                        style={{
+                                            flex: 1,
+                                            border: 'none',
+                                            borderRadius: '999px',
+                                            padding: '4px 6px',
+                                            fontSize: '0.65rem',
+                                            background: img === principal ? 'var(--brand-500)' : 'rgba(0,0,0,0.72)',
+                                            color: '#fff'
+                                        }}
+                                    >
+                                        {img === principal ? 'Principal' : 'Hacer principal'}
+                                    </button>
+                                    <button
+                                        disabled={submitting}
+                                        type="button"
+                                        onClick={() => removeImage(img)}
+                                        style={{
+                                            border: 'none',
+                                            borderRadius: '999px',
+                                            width: '28px',
+                                            background: 'rgba(127, 29, 29, 0.92)',
+                                            color: '#fff'
+                                        }}
+                                        aria-label="Eliminar imagen"
+                                    >
+                                        x
+                                    </button>
+                                </div>
                             </div>
                         ))}
 
-                        {/* Nuevas Imágenes */}
-                        {newImagesPreview.map((src, idx) => (
-                            <div key={`new-${idx}`} className="gallery-preview-item" style={{ position: 'relative', aspectRatio: '1' }}>
-                                <img src={src} alt="New upload" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px', border: '2px solid var(--brand-500)' }} />
-                                <button
-                                    type="button"
-                                    onClick={() => removeNewImage(idx)}
-                                    style={{
-                                        position: 'absolute', top: '-5px', right: '-5px',
-                                        background: 'red', color: 'white', border: 'none',
-                                        borderRadius: '50%', width: '20px', height: '20px',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
-                                    }}
-                                >
-                                    &times;
-                                </button>
-                            </div>
-                        ))}
                     </div>
-                    <small className="form-help text-center d-block mt-2">Puede subir múltiples imágenes a la vez.</small>
+                    <small className="form-help text-center d-block mt-2">
+                        Los cambios en la galería se aplican al guardar.
+                    </small>
                 </div>
 
                 <div className="form-actions-sidebar">
-                    <CustomButton variant="outline" onClick={onCancel} className="w-100 mb-2">
+                    <CustomButton variant="outline" disabled={submitting} onClick={onCancel} className="w-100 mb-2">
                         Cancelar
                     </CustomButton>
                     <CustomButton type="submit" form="workForm" variant="primary" className="w-100" disabled={submitting}>
