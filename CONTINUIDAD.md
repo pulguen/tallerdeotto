@@ -1,40 +1,40 @@
-# Taller de Otto · Preparación para publicar
+# Taller de Otto · Cierre de TDO-002
 
-**TDO-002B** — Rama `chore/tdo-002-consolidacion-inicial` desde `main`
-(`b13b167`). Esta etapa abarca sólo AGENTS.md y CONTINUIDAD.md.
+Rama `chore/tdo-002-consolidacion-inicial` desde `b13b167`. TDO-002A a
+TDO-002G completadas. TDO-002H cierra la documentación. Sin push ni merge.
 
-**TDO-001** — Relevamiento estático. React/Vite consume la API Django REST
-con JWT para el sitio público y el panel de trabajos, mensajes, ingresos y gastos.
-No se probó el funcionamiento. Revisar la referencia opcional a `/api/servicios`
-sin ruta Django identificada.
+## Consolidación
 
-**TDO-002A** — Se identificaron 11 archivos modificados y 5 nuevos.
-Conservar los cambios locales. Tras la documentación, separar en commits el
-verificador de almacenamiento, las guías de despliegue, la galería (API y
-formulario juntos), la navegación y los destacados.
+- TDO-002A clasificó los cambios locales sin generar un commit.
+- TDO-002B · `311825d` registró las instrucciones y la continuidad.
+- TDO-002C · `675938f` retiró SQLite de Git. La base local sigue ignorada.
+- TDO-002D · `f193e33` agregó `verify_media_storage` y `8db7b36` actualizó las guías.
+- TDO-002E · `85b86e4` consolidó el guardado transaccional de la galería.
+- TDO-002F · `0aae048` corrigió navegación, contacto y enlaces de WhatsApp.
+- TDO-002G · `0a0bf3b` incorporó destacados reales, estados de consulta y reintento.
 
-**Riesgos pendientes**
+## Validaciones y límites
 
-- SQLite sigue versionada pese a `.gitignore`. Excluirla de los commits.
-  Git advierte conversiones de LF a CRLF en archivos de texto.
-- Revisar permisos de imágenes y el borrado inmediato antes de guardar el
-  formulario. Distinguir errores de la API de una lista vacía de destacados.
-- `verify_media_storage` comprueba lectura y escritura local. Falta verificar
-  que las imágenes persistan después de redesplegar.
+- Django check y verificación de almacenamiento temporal satisfactorios.
+  Pasaron 7 pruebas de galería con base y archivos aislados. Se desconectó
+  la señal de grupos únicamente en el proceso de pruebas.
+- Build correcto con advertencia de Vite por bundles mayores a 500 kB.
+  Chrome a 390 y 1280 px con API simulada cubrió cancelación y reintento,
+  navegación por teclado, contacto y destacados. No se enviaron mensajes.
+- TDO-002H verificó los siete commits y `git diff --check` desde la base.
 
-## Portada y publicación
+## Próxima etapa · TDO-003
 
-La portada se revisó en celular y escritorio el 13 de diciembre de 2026.
-El rediseño sigue pendiente.
+- Revisar la señal `post_migrate` de usuarios que falla por un `ContentType`
+  ausente en una base nueva. Repetir las pruebas con la señal activa.
+- Validar permisos del panel y la API con usuarios reales de prueba. La gestión
+  de trabajos exige grupo Admin o superusuario. Staff por sí solo no alcanza.
+- Probar frontend y backend juntos, incluida la galería desde el panel.
+  Verificar posibles archivos huérfanos si falla la limpieza posterior al commit.
+- Tras un redespliegue, comprobar que una imagen previa sigue en disco y abre
+  por su URL. El comando de almacenamiento sólo comprueba el acceso actual.
 
-**Navegación** — Tienda y Remeras apuntan a /#tienda, Contacto a /#contacto.
-Las demás categorías preparan consultas por WhatsApp. El frontend compila.
-Falta probar la navegación en móvil y escritorio. Próximo paso propuesto para
-la cabecera, «Diseño gráfico, desarrollo web y estampado en Zapala».
-
-**Antes de publicar** — Corregir enlaces del pie y redes, pedir al menos un
-medio de respuesta en contacto y probar la galería desde el panel. La portada
-ya consulta los destacados reales.
-
-**Después** — Optimizar las cuatro imágenes de remeras (unos 9 MB en total),
-revisar textos, SEO y presentación del portafolio. No se confirmó un despliegue.
+Antes de publicar, revisar enlaces del pie y redes, exigir un medio de respuesta
+en contacto y verificar la referencia opcional a `/api/servicios` de TDO-001.
+Quedan pendientes el rediseño de portada, optimizar imágenes de remeras y
+revisar textos, SEO y portafolio.
