@@ -17,8 +17,8 @@ class DefaultGroupTests(TestCase):
                 for label, model in [("users", "customuser"), ("ingresos", "ingreso")]
                 for action in ("add", "change", "delete", "view")
             },
-            "Staff": {("ingresos", f"{action}_ingreso") for action in ("add", "change", "view")},
-            "Cliente": {("ingresos", "view_ingreso")},
+            "Staff": set(),
+            "Cliente": set(),
         }
         for name, permissions in expected.items():
             group = Group.objects.get(name=name)
@@ -41,12 +41,15 @@ class DefaultGroupTests(TestCase):
 
     def test_repairs_missing_assignment_without_removing_custom_permissions(self):
         group = Group.objects.get(name="Cliente")
+        admin = Group.objects.get(name="Admin")
+        admin.permissions.clear()
         group.permissions.clear()
         extra = Permission.objects.get(content_type__app_label="auth", codename="view_group")
         group.permissions.add(extra)
         self.initialize()
+        self.assertEqual(admin.permissions.count(), 8)
         self.assertCountEqual(
-            group.permissions.values_list("codename", flat=True), ["view_group", "view_ingreso"]
+            group.permissions.values_list("codename", flat=True), ["view_group"]
         )
 
     def test_partial_migration_does_not_use_unavailable_models(self):

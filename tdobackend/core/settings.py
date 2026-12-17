@@ -94,7 +94,7 @@ INSTALLED_APPS = [
     'apps.trabajos',
     'apps.contacto',
 
-    'django.contrib.admin',
+    'apps.common.admin_config.TechnicalAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',

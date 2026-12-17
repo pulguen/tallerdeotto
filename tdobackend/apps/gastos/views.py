@@ -1,5 +1,5 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from apps.common.permissions import RestrictedQuerysetMixin
 from .models import CategoriaGasto, SubcategoriaGasto, Gasto
 from .serializers import CategoriaGastoSerializer, SubcategoriaGastoSerializer, GastoSerializer
 
@@ -8,20 +8,17 @@ from rest_framework.response import Response
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 
-class CategoriaGastoViewSet(viewsets.ModelViewSet):
+class CategoriaGastoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
     queryset = CategoriaGasto.objects.all().order_by('nombre')
     serializer_class = CategoriaGastoSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
 
-class SubcategoriaGastoViewSet(viewsets.ModelViewSet):
+class SubcategoriaGastoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
     queryset = SubcategoriaGasto.objects.all().order_by('nombre')
     serializer_class = SubcategoriaGastoSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
 
-class GastoViewSet(viewsets.ModelViewSet):
+class GastoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
     queryset = Gasto.objects.all().order_by('-fecha')
     serializer_class = GastoSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
 
     @action(detail=False, methods=["get"])
     def total(self, request):

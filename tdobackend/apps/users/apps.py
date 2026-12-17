@@ -32,14 +32,8 @@ class UsersConfig(AppConfig):
                 'models': [('users', 'customuser'), ('ingresos', 'ingreso')],
                 'perms': ['add', 'change', 'delete', 'view'],
             },
-            'Staff': {
-                'models': [('ingresos', 'ingreso')],
-                'perms': ['add', 'change', 'view'],
-            },
-            'Cliente': {
-                'models': [('ingresos', 'ingreso')],
-                'perms': ['view'],
-            },
+            'Staff': {'models': [], 'perms': []},
+            'Cliente': {'models': [], 'perms': []},
         }
 
         with transaction.atomic(using=using):

@@ -9,8 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .models import CustomUser
-from .serializers import UserSerializer
+from .serializers import RegistrationSerializer, UserSerializer
 
 
 # Helpers para leer settings.SIMPLE_JWT
@@ -74,8 +73,7 @@ class RegisterView(generics.CreateAPIView):
     POST /api/users/register/
     - Crea un nuevo usuario.
     """
-    queryset = CustomUser.objects.all()
-    serializer_class = UserSerializer
+    serializer_class = RegistrationSerializer
     permission_classes = [permissions.AllowAny]
 
 

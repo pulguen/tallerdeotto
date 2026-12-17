@@ -2,9 +2,9 @@
 import logging
 from copy import copy
 
-from rest_framework import viewsets, permissions, serializers, status
+from rest_framework import viewsets, serializers, status
 from rest_framework.exceptions import APIException
-from apps.common.permissions import IsAdminGroup
+from apps.common.permissions import PublicReadAdminWrite
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
@@ -15,12 +15,6 @@ from .serializers import TrabajoSerializer
 
 
 logger = logging.getLogger(__name__)
-
-
-class PublicReadAdminWrite(IsAdminGroup):
-    def has_permission(self, request, view):
-        return (request.method in permissions.SAFE_METHODS or request.user.is_superuser
-                or super().has_permission(request, view))
 
 
 class GalleryInput(serializers.Serializer):

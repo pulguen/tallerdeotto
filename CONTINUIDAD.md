@@ -2,9 +2,16 @@
 
 Rama `fix/tdo-003-seguridad-estabilidad` desde `efe1f06`.
 
-TDO-003A corrigió la inicialización de grupos en `post_migrate`. La señal usa
-el estado migrado y el alias recibido para crear primero los permisos de Django.
-Conserva la matriz vigente y las asignaciones adicionales.
+TDO-003B implementado sobre `a8e22be`, sin commit. La API usa grupos en
+`apps/common`. Trabajos y etiquetas admiten lectura pública y escritura Admin.
+Contacto admite creación pública, gestión Staff/Admin y configuración Admin.
+Finanzas sólo Admin. El superusuario tiene acceso completo y uso exclusivo
+del sitio técnico `/admin/`. El registro exige contraseña y asigna Cliente.
+Cada cuenta sólo puede editar su perfil, sin modificar privilegios.
+
+Se conserva post_migrate de TDO-003A. Al desplegar, aplicar la migración
+`users.0002_remove_legacy_income_permissions` para retirar cuatro asignaciones
+heredadas de ingresos. La reversión no vuelve a concederlas.
 
 ## Consolidación
 
@@ -21,10 +28,10 @@ Conserva la matriz vigente y las asignaciones adicionales.
 
 ## Validaciones y límites
 
-- TDO-003A pasó Django check, 10 pruebas de trabajos y 3 de inicialización
-  con señales activas y orden normal. Dos ejecuciones de migrate por alias
-  en dos bases vacías en memoria conservaron 3 grupos y 12 asignaciones
-  sin duplicados. No se probó PostgreSQL.
+- TDO-003B pasó Django check, 19 pruebas (13 previas) y git diff --check.
+  Migración repetida desde la matriz anterior y dos migrate desde SQLite
+  vacía en memoria con 3 grupos y 8 asignaciones para Admin. Sin cambios
+  en SQLite ni multimedia reales. Falta validar PostgreSQL.
 - Build correcto con advertencia de Vite por bundles mayores a 500 kB.
   Chrome a 390 y 1280 px con API simulada cubrió cancelación y reintento,
   navegación por teclado, contacto y destacados. No se enviaron mensajes.
