@@ -11,10 +11,8 @@ import LoadingSpinner from '../../../common/Components/Feedback/LoadingSpinner';
 import EmptyState from '../../../common/Components/Feedback/EmptyState';
 
 export default function Ingresos() {
-  const { user } = useAuth();
-  const isAdmin = user?.groups?.includes('Admin');
-  const isStaff = user?.groups?.includes('Staff');
-  const canEdit = isAdmin || isStaff;
+  const { access } = useAuth();
+  const canEdit = access.isAdmin;
 
   const [ingresos, setIngresos] = useState([]);
   const [newDescripcion, setNewDescripcion] = useState('');

@@ -3,24 +3,25 @@ from django.core.mail import send_mail
 from django.conf import settings
 from rest_framework import viewsets, permissions, status
 from rest_framework.response import Response
-from apps.common.permissions import IsStaffOrAdmin
+from apps.common.permissions import IsStaffOrAdmin, RestrictedQuerysetMixin
 from .models import Contacto, ConfiguracionContacto
 from .serializers import ContactoSerializer, ContactoAdminSerializer, ConfiguracionContactoSerializer
 
 logger = logging.getLogger(__name__)
 
-class ContactoViewSet(viewsets.ModelViewSet):
+class ContactoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
+    permission_classes = [IsStaffOrAdmin]
     queryset = Contacto.objects.all()
     
     def get_serializer_class(self):
-        if self.request.user.is_staff:
+        if self.action != 'create':
             return ContactoAdminSerializer
         return ContactoSerializer
 
     def get_permissions(self):
         if self.action == 'create':
             return [permissions.AllowAny()]
-        return [IsStaffOrAdmin()]
+        return super().get_permissions()
 
     def perform_create(self, serializer):
         instance = serializer.save()
@@ -54,14 +55,13 @@ class ContactoViewSet(viewsets.ModelViewSet):
         except Exception as e:
             logger.exception("Error sending contact notification email: %s", e)
 
-class ConfiguracionContactoViewSet(viewsets.ModelViewSet):
+class ConfiguracionContactoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
     queryset = ConfiguracionContacto.objects.all()
     serializer_class = ConfiguracionContactoSerializer
-    permission_classes = [IsStaffOrAdmin]
 
     def list(self, request, *args, **kwargs):
         # Asegurarnos de que siempre haya una configuración, o al menos devolver el objeto único
-        config = ConfiguracionContacto.objects.first()
+        config = self.get_queryset().first()
         if not config:
             return Response({"detail": "No hay configuración establecida."}, status=status.HTTP_404_NOT_FOUND)
         serializer = self.get_serializer(config)
@@ -69,8 +69,8 @@ class ConfiguracionContactoViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         # Solo permitir una configuración
-        if ConfiguracionContacto.objects.exists():
-            instance = ConfiguracionContacto.objects.first()
+        instance = self.get_queryset().first()
+        if instance:
             serializer = self.get_serializer(instance, data=request.data)
             serializer.is_valid(raise_exception=True)
             serializer.save()

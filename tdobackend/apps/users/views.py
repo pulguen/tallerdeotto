@@ -1,72 +1,82 @@
-# apps/users/views.py
+from uuid import uuid4
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import DatabaseError
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
-
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .models import CustomUser
-from .serializers import UserSerializer
+from .serializers import RegistrationSerializer, UserSerializer
 
 
-# Helpers para leer settings.SIMPLE_JWT
-def get_auth_cookie_name():
-    return settings.SIMPLE_JWT.get('AUTH_COOKIE', 'refresh_token')
-
-def get_refresh_lifetime():
-    return settings.SIMPLE_JWT.get('REFRESH_TOKEN_LIFETIME')
+COOKIE = settings.SIMPLE_JWT['AUTH_COOKIE']
 
 
+class SessionPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        # Versión pública, estable durante las rotaciones. No autoriza por sí sola.
+        token['session_version'] = uuid4().hex
+        return token
+
+
+def session_changed():
+    return Response({'detail': 'La sesión cambió.'}, status=status.HTTP_409_CONFLICT)
+
+
+def with_refresh_cookie(response):
+    response.set_cookie(
+        COOKIE, response.data.pop('refresh'),
+        expires=settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'],
+        httponly=True, secure=not settings.DEBUG, samesite='Lax',
+    )
+    return response
+
+
+@method_decorator([never_cache, csrf_protect], name='dispatch')
 class CookieTokenObtainPairView(TokenObtainPairView):
-    """
-    POST /api/users/token/
-    - Devuelve `access` en JSON.
-    - Envía `refresh` en cookie HttpOnly.
-    """
+    serializer_class = SessionPairSerializer
+
+    def get(self, request):
+        return Response({
+            'csrfToken': get_token(request),
+            'hasRefresh': bool(request.COOKIES.get(COOKIE)),
+        })
+
     def post(self, request, *args, **kwargs):
-        response = super().post(request, *args, **kwargs)
-        refresh = response.data.get('refresh')
-        if refresh:
-            response.set_cookie(
-                key=get_auth_cookie_name(),
-                value=refresh,
-                expires=get_refresh_lifetime(),
-                httponly=True,
-                secure=not settings.DEBUG,
-                samesite='Lax',
-            )
-            response.data.pop('refresh', None)
-        return response
+        return with_refresh_cookie(super().post(request, *args, **kwargs))
 
 
+@method_decorator([never_cache, csrf_protect], name='dispatch')
 class CookieTokenRefreshView(TokenRefreshView):
-    """
-    POST /api/users/token/refresh/
-    - Lee el `refresh` desde la cookie y devuelve nuevo `access`.
-    - Rota el refresh en la cookie.
-    """
     def post(self, request, *args, **kwargs):
-        cookie_name = get_auth_cookie_name()
-        token = request.COOKIES.get(cookie_name)
-        request.data['refresh'] = token
-        response = super().post(request, *args, **kwargs)
-
-        new_refresh = response.data.get('refresh')
-        if new_refresh:
-            response.set_cookie(
-                key=cookie_name,
-                value=new_refresh,
-                expires=get_refresh_lifetime(),
-                httponly=True,
-                secure=not settings.DEBUG,
-                samesite='Lax',
-            )
-            response.data.pop('refresh', None)
-        return response
+        token = request.COOKIES.get(COOKIE)
+        if not token:
+            raise InvalidToken()
+        try:
+            refresh = RefreshToken(token)
+            expected = request.data.get('sessionVersion')
+            if expected is not None and expected != refresh.get('session_version'):
+                return session_changed()
+            # Migrar cookies anteriores durante la primera recuperación.
+            if 'session_version' not in refresh:
+                refresh['session_version'] = uuid4().hex
+                token = str(refresh)
+            serializer = self.get_serializer(data={'refresh': token})
+            serializer.is_valid(raise_exception=True)
+        except (TokenError, get_user_model().DoesNotExist) as exc:
+            raise InvalidToken() from exc
+        return with_refresh_cookie(Response(serializer.validated_data))
 
 
 class RegisterView(generics.CreateAPIView):
@@ -74,8 +84,7 @@ class RegisterView(generics.CreateAPIView):
     POST /api/users/register/
     - Crea un nuevo usuario.
     """
-    queryset = CustomUser.objects.all()
-    serializer_class = UserSerializer
+    serializer_class = RegistrationSerializer
     permission_classes = [permissions.AllowAny]
 
 
@@ -91,29 +100,25 @@ class ProfileView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
+@method_decorator([never_cache, csrf_protect], name='dispatch')
 class LogoutAndBlacklistView(APIView):
-    """
-    POST /api/users/logout/
-    - Revoca (blacklist) el refresh token en servidor.
-    - Expira la cookie de refresh en cliente.
-    """
-    permission_classes = [IsAuthenticated]
+    # La cookie identifica la sesión a revocar incluso si venció el access.
+    authentication_classes = ()
+    permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
-        cookie_name = get_auth_cookie_name()
-        token = request.COOKIES.get(cookie_name)
-        # Blacklist del refresh token
-        if token:
-            try:
-                RefreshToken(token).blacklist()
-            except Exception:
-                pass
-
-        # Respuesta de logout
-        response = Response({'detail': 'Logged out'}, status=status.HTTP_200_OK)
-        response.delete_cookie(
-            key=cookie_name,
-            secure=not settings.DEBUG,
-            samesite='Lax'
-        )
+        try:
+            refresh = RefreshToken(request.COOKIES.get(COOKIE) or '')
+            version = refresh.get('session_version')
+            if not version or request.data.get('sessionVersion') != version:
+                return session_changed()
+            refresh.blacklist()
+        except TokenError:
+            response = Response({'detail': 'Sesión inválida.'}, status=status.HTTP_401_UNAUTHORIZED)
+        except DatabaseError:
+            response = Response({'detail': 'No se pudo revocar la sesión.'},
+                                status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        else:
+            response = Response(status=status.HTTP_204_NO_CONTENT)
+        response.delete_cookie(COOKIE, samesite='Lax')
         return response

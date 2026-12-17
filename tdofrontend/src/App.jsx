@@ -28,21 +28,8 @@ import Estampado from './features/Home/ServiciosDestacados/Estampado/Estampado';
 import Serigrafia from './features/Home/ServiciosDestacados/Estampado/Serigrafia';
 import Vinilo from './features/Home/ServiciosDestacados/Estampado/Vinilo';
 import DTF from './features/Home/ServiciosDestacados/Estampado/DTF';
-function PrivateRoute({ children }) {
-  const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div style={{ padding: '2rem', textAlign: 'center', color: '#e5edf3' }}>
-        Cargando...
-      </div>
-    );
-  }
-  return user ? children : <Navigate to="/login" replace />;
-}
-
 function PublicOnlyRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, access } = useAuth();
 
   if (loading) {
     return (
@@ -52,7 +39,7 @@ function PublicOnlyRoute({ children }) {
     );
   }
 
-  return user ? <Navigate to="/" replace /> : children;
+  return user ? <Navigate to={access.home} replace /> : children;
 }
 
 export default function App() {
@@ -85,58 +72,15 @@ export default function App() {
       <Route path="/portafolio" element={<Portafolio />} />
 
 
-      {/* Admin / Control */}
-      <Route
-        path="/admin"
-        element={
-          <PrivateRoute>
-            <ProtectedLayout>
-              <Admin />
-            </ProtectedLayout>
-          </PrivateRoute>
-        }
-      />
-      <Route
-        path="/ingresos"
-        element={
-          <PrivateRoute>
-            <ProtectedLayout>
-              <Ingresos />
-            </ProtectedLayout>
-          </PrivateRoute>
-        }
-      />
-      <Route
-        path="/gastos"
-        element={
-          <PrivateRoute>
-            <ProtectedLayout>
-              <GastosHome />
-            </ProtectedLayout>
-          </PrivateRoute>
-        }
-      />
-      <Route
-        path="/trabajos"
-        element={
-          <PrivateRoute>
-            <ProtectedLayout>
-              <TrabajosAdmin />
-            </ProtectedLayout>
-          </PrivateRoute>
-        }
-      />
-
-      <Route
-        path="/mensajes"
-        element={
-          <PrivateRoute>
-            <ProtectedLayout>
-              <MensajesAdmin />
-            </ProtectedLayout>
-          </PrivateRoute>
-        }
-      />
+      <Route element={<ProtectedLayout permission="isAdmin" />}>
+        <Route path="/admin" element={<Admin />} />
+        <Route path="/ingresos" element={<Ingresos />} />
+        <Route path="/gastos" element={<GastosHome />} />
+        <Route path="/trabajos" element={<TrabajosAdmin />} />
+      </Route>
+      <Route element={<ProtectedLayout permission="canManageMessages" />}>
+        <Route path="/mensajes" element={<MensajesAdmin />} />
+      </Route>
 
       {/* 404 */}
       <Route

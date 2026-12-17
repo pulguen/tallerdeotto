@@ -1,6 +1,5 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
-from apps.common.permissions import IsStaffOrAdmin
+from apps.common.permissions import RestrictedQuerysetMixin
 from .models import Ingreso
 from .serializers import IngresoSerializer
 
@@ -9,14 +8,9 @@ from rest_framework.response import Response
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 
-class IngresoViewSet(viewsets.ModelViewSet):
+class IngresoViewSet(RestrictedQuerysetMixin, viewsets.ModelViewSet):
     queryset = Ingreso.objects.all()
     serializer_class = IngresoSerializer
-
-    def get_permissions(self):
-        if self.request.method in ['GET', 'HEAD', 'OPTIONS']:
-            return [IsAuthenticated()]
-        return [IsStaffOrAdmin()]
 
     @action(detail=False, methods=["get"])
     def total(self, request):

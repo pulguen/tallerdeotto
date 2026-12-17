@@ -1,27 +1,17 @@
-// src/hooks/useAutoLogout.jsx
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
+import { currentSessionVersion } from '../context/customAxios';
+import { INACTIVITY_TIMEOUT, watchInactivity } from './inactivity';
 
-export default function useAutoLogout(timeout = 15 * 60 * 1000) {
-  const { logout } = useAuth();
+export default function useAutoLogout(timeout = INACTIVITY_TIMEOUT) {
+  const { user, logout } = useAuth();
+  const currentLogout = useRef(logout);
 
   useEffect(() => {
-    let timerId;
+    currentLogout.current = logout;
+  }, [logout]);
 
-    const resetTimer = () => {
-      clearTimeout(timerId);
-      timerId = setTimeout(logout, timeout);
-    };
-
-    // Eventos que indican “actividad”
-    const events = ['load','mousemove','mousedown','click','scroll','keypress'];
-
-    events.forEach(evt => window.addEventListener(evt, resetTimer));
-    resetTimer(); // arrancamos el contador
-
-    return () => {
-      clearTimeout(timerId);
-      events.forEach(evt => window.removeEventListener(evt, resetTimer));
-    };
-  }, [logout, timeout]);
+  useEffect(() => {
+    if (user) return watchInactivity(() => currentLogout.current(), timeout, currentSessionVersion);
+  }, [user, timeout]);
 }

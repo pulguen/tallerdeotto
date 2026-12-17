@@ -1,66 +1,64 @@
-// AuthProvider.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from './customAxios';
+import { onSessionEnd, recoverSession, signIn, signOut } from './customAxios';
 import AuthContext from './AuthContext';
+import { getAccess } from './access';
 
 export default function AuthProvider({ children }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const recovery = useRef(null);
+  const closing = useRef(false);
 
-  // 🚀 Cargar perfil tras refrescar token
   useEffect(() => {
-    (async () => {
-      try {
-        const { data: tokenData } = await axios.post(
-          'users/token/refresh/',
-          {},
-          { skipAuth: true }
-        );
-        window.accessToken = tokenData.access;
-
-        // 🔁 Traer perfil real con grupos
-        const { data: profile } = await axios.get('users/me/');
-        setUser(profile);
-      } catch {
-        setUser(null);
-      } finally {
-        setLoading(false);
+    let active = true;
+    const unsubscribe = onSessionEnd(() => setUser(null));
+    // StrictMode vuelve a montar el efecto con la misma promesa.
+    recovery.current ??= recoverSession();
+    recovery.current.then(profile => {
+      if (active && profile) setUser(profile);
+    }).catch(error => {
+      if (active && error.response?.status !== 401) {
+        console.warn('No se pudo recuperar la sesión.');
       }
-    })();
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
-  // 🚀 Login: obtener token + perfil
   const login = useCallback(async (username, password) => {
-    const { data: tokenData } = await axios.post(
-      'users/token/',
-      { username, password },
-      { skipAuth: true }
-    );
-    window.accessToken = tokenData.access;
-
-    // 🔁 Traer perfil real con grupos
-    const { data: profile } = await axios.get('users/me/');
-    setUser(profile);
-
-    navigate('/admin');
-  }, [navigate]);
-
-  // Logout
-  const logout = useCallback(async () => {
     try {
-      await axios.post('users/logout/', {}, { skipAuth: true });
-    } catch {
-      /* ignore */
+      const profile = await signIn(username, password);
+      if (profile) setUser(profile);
+    } catch (error) {
+      if (error.response?.status === 401) throw new Error('Invalid credentials');
+      throw error;
     }
-    window.accessToken = null;
-    setUser(null);
-    navigate('/login');
+  }, []);
+
+  const logout = useCallback(async () => {
+    if (closing.current) return;
+    closing.current = true;
+    const result = signOut();
+    navigate('/login', { replace: true });
+    try {
+      await result;
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        window.alert('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor.');
+      }
+    } finally {
+      closing.current = false;
+    }
   }, [navigate]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, access: getAccess(user) }}>
       {children}
     </AuthContext.Provider>
   );
