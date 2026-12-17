@@ -2,11 +2,24 @@
 
 Rama `fix/tdo-003-seguridad-estabilidad` desde `efe1f06`.
 
-TDO-003C implementado sobre `e5b755a` (TDO-003B), sin commit. El frontend
-resuelve grupos e is_superuser desde users/me/ antes de montar rutas privadas.
-Admin y superusuario van a /admin, Staff a /mensajes y el resto al inicio.
-Cuenta permite salir desde páginas públicas. Logout envía el token y Django
-borra la cookie con la firma compatible. La política de la API sigue vigente.
+TDO-003D y D.1 implementados sobre `b8a6fc6` (TDO-003C), sin commit.
+H-004 corregido. Cada login emite una versión pública que permanece al rotar.
+Django comprueba la versión esperada al renovar y exige coincidencia al cerrar.
+Axios compara versión y usuario, descarta respuestas anteriores y comprueba
+tdo_revision al reanudar. BroadcastChannel y storage avisan sin datos de cuenta.
+Web Locks ordena las operaciones entre pestañas cuando está disponible.
+
+Axios mantiene
+el access en memoria (5 min), comparte la renovación y limita el reintento a
+uno. Sólo repite escrituras ante rechazo explícito de JWT. Refresh HttpOnly
+rotativo (7 días) con blacklist. GET /api/users/token/ prepara CSRF e indica
+si hay cookie. Login, refresh y logout exigen CSRF. Desplegar ambos lados juntos.
+El cierre local es inmediato. La marca tdo_closed bloquea la recuperación
+tras un cierre sin red hasta un login válido o hasta que caduque (8 días).
+Inactividad de 15 minutos sólo con sesión iniciada.
+
+TDO-003C resuelve el perfil antes de montar rutas privadas. Admin y superusuario
+van a /admin, Staff a /mensajes y el resto al inicio.
 
 TDO-003B centralizó los permisos por grupo en
 `apps/common`. Trabajos y etiquetas admiten lectura pública y escritura Admin.
@@ -34,18 +47,13 @@ heredadas de ingresos. La reversión no vuelve a concederlas.
 
 ## Validaciones y límites
 
-- TDO-003C pasó build (advertencia de tamaño), git diff --check y 9 pruebas
-  de usuarios. Chrome con Django y SQLite en memoria cubrió siete perfiles,
-  acceso directo, recarga, login, logout y menú a 390 y 1280 px. Con perfil
-  demorado no aparecieron vistas privadas ni consultas restringidas indebidas.
-- TDO-003B pasó Django check, 19 pruebas (13 previas) y git diff --check.
-  Migración repetida desde la matriz anterior y dos migrate desde SQLite
-  vacía en memoria con 3 grupos y 8 asignaciones para Admin. Sin cambios
-  en SQLite ni multimedia reales. Falta validar PostgreSQL.
-- Build correcto con advertencia de Vite por bundles mayores a 500 kB.
-  Chrome a 390 y 1280 px con API simulada cubrió cancelación y reintento,
-  navegación por teclado, contacto y destacados. No se enviaron mensajes.
-- TDO-002H verificó los siete commits y `git diff --check` desde la base.
+- TDO-003D.1 pasó el chequeo Django y 26 pruebas con SQLite en memoria y multimedia
+  temporal, ESLint dirigido, build (aviso de tamaño) y git diff --check.
+  En tdofrontend, `node --test tests/sessions.test.js` pasó 17 pruebas con
+  adaptador simulado, dos pestañas con cookies compartidas, reloj virtual
+  y siete perfiles. H-004 cubierto también sin eventos.
+- Falta verificar el nuevo flujo en navegador y PostgreSQL. Sin conexión
+  no se puede confirmar la revocación remota.
 
 ## Pendientes
 
