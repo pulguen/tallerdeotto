@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
-import { watchInactivity } from './inactivity';
+import { currentSessionVersion } from '../context/customAxios';
+import { INACTIVITY_TIMEOUT, watchInactivity } from './inactivity';
 
-export default function useAutoLogout(timeout = 15 * 60 * 1000) {
+export default function useAutoLogout(timeout = INACTIVITY_TIMEOUT) {
   const { user, logout } = useAuth();
   const currentLogout = useRef(logout);
 
@@ -11,6 +12,6 @@ export default function useAutoLogout(timeout = 15 * 60 * 1000) {
   }, [logout]);
 
   useEffect(() => {
-    if (user) return watchInactivity(() => currentLogout.current(), timeout);
+    if (user) return watchInactivity(() => currentLogout.current(), timeout, currentSessionVersion);
   }, [user, timeout]);
 }

@@ -18,7 +18,7 @@ import './styles/fonts.css'; // utilidades de fuentes
 
 function Root() {
   // Auto-logout tras 15 minutos de inactividad
-  useAutoLogout(15 * 60 * 1000);
+  useAutoLogout();
   return <App />;
 }
 

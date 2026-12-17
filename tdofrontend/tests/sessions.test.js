@@ -196,7 +196,8 @@ test('inactividad, limpieza, teclado, mouse, táctil y suspensión', t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const minute = 60000;
   let exits = 0;
-  const start = () => watchInactivity(() => exits++, 15 * minute);
+  let version = 'first';
+  const start = () => watchInactivity(() => exits++, 15 * minute, () => version);
   start()();
   start();
   for (const type of ['keydown', 'mousemove', 'touchstart']) {
@@ -207,6 +208,7 @@ test('inactividad, limpieza, teclado, mouse, táctil y suspensión', t => {
   assert.equal(exits, 0);
   t.mock.timers.tick(1);
   assert.equal(exits, 1);
+  version = 'second';
   start();
   t.mock.timers.setTime(Date.now() + 16 * minute);
   document.dispatchEvent(new Event('visibilitychange'));
@@ -228,6 +230,7 @@ test('destinos y permisos de los siete perfiles TDO-003C', () => {
 
 test('dos pestañas conservan la misma sesión y sincronizan logout por storage', async () => {
   window.localStorage = {
+    getItem() { return null; },
     setItem(key) { window.dispatchEvent(Object.assign(new Event('storage'), { key })); },
     removeItem() {},
   };
@@ -366,4 +369,192 @@ test('Web Locks ordena la rotación y el cierre entre pestañas', async () => {
   await Promise.all([pending, closing]);
   assert.equal(b.count(logout), 1);
   assert.equal(shared, null);
+});
+
+
+const minute = 60000;
+
+function clock(t, storage = true) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const saved = new Map();
+  let writes = 0;
+  if (storage) window.localStorage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem(key, value) {
+      if (key.startsWith('tdo_activity_')) writes++;
+      saved.set(key, value);
+    },
+    removeItem: key => saved.delete(key),
+  };
+  return {
+    tick: minutes => t.mock.timers.tick(minutes * minute),
+    sleep: minutes => t.mock.timers.setTime(Date.now() + minutes * minute),
+    writes: () => writes,
+  };
+}
+
+function monitor(session) {
+  const tab = new EventTarget();
+  tab.localStorage = window.localStorage;
+  globalThis.window = tab;
+  const exits = [];
+  const stop = watchInactivity(() => exits.push(session.signOut()), 15 * minute,
+    session.currentSessionVersion);
+  return { exits, stop, fire: type => tab.dispatchEvent(new Event(type)) };
+}
+
+async function pair() {
+  const a = await client();
+  const b = await client();
+  await a.signIn('A', 'test');
+  await b.recoverSession();
+  return { a, b, first: monitor(a), second: monitor(b) };
+}
+
+test('H-005 sin BroadcastChannel: A activa impide el cierre desde B y sólo hay un logout global', async t => {
+  const { tick } = clock(t);
+  const { a, b, first, second } = await pair();
+  assert.equal(window.BroadcastChannel, undefined);
+  tick(14);
+  first.fire('mousemove');
+  tick(1);
+  assert.ok(b.currentSessionVersion());
+  tick(13);
+  first.fire('keydown');
+  tick(14);
+  assert.equal(first.exits.length + second.exits.length, 0);
+  tick(1);
+  await Promise.all([...first.exits, ...second.exits]);
+  assert.equal(a.count(logout) + b.count(logout), 1);
+  assert.equal(a.currentSessionVersion(), null);
+  assert.equal(b.currentSessionVersion(), null);
+});
+
+test('actividad alternada con almacenamiento bloqueado y sin canal', async t => {
+  const { tick } = clock(t, false);
+  const { first, second } = await pair();
+  for (const tab of [first, second, first, second]) {
+    tick(14);
+    tab.fire('touchstart');
+  }
+  tick(14);
+  assert.equal(first.exits.length + second.exits.length, 0);
+  tick(1);
+  assert.equal(first.exits.length + second.exits.length, 1);
+  await Promise.all([...first.exits, ...second.exits]);
+});
+
+test('si se agota la cuota, otra pestaña lee la actividad más reciente de la cookie', async t => {
+  const { tick } = clock(t);
+  const { first, second } = await pair();
+  window.localStorage.setItem = () => { throw new DOMException('', 'QuotaExceededError'); };
+  tick(12);
+  first.fire('keydown');
+  tick(3);
+  assert.equal(second.exits.length, 0);
+  first.stop();
+  tick(12);
+  assert.equal(second.exits.length, 1);
+  await second.exits[0];
+  assert.ok(!document.cookie.includes('tdo_activity_'));
+});
+
+test('suspensión consulta la actividad de otra pestaña antes de aceptar el primer evento', async t => {
+  const { tick, sleep } = clock(t);
+  const { first, second } = await pair();
+  tick(12);
+  first.fire('keydown');
+  sleep(6);
+  second.fire('pageshow');
+  assert.equal(second.exits.length, 0);
+  sleep(9);
+  second.fire('mousemove');
+  assert.equal(second.exits.length, 1);
+  await second.exits[0];
+});
+
+test('recarga, consultas y renovación automática conservan el plazo original', async t => {
+  const { tick } = clock(t);
+  const a = await client();
+  await a.signIn('A', 'test');
+  const before = monitor(a);
+  tick(10);
+  before.stop();
+  const b = await client({ handle: config => {
+    if (!config.retried) reject(config, 401);
+  } });
+  await b.recoverSession();
+  const after = monitor(b);
+  tick(4);
+  await b.api.get('automatic');
+  assert.equal(b.count(refresh), 2);
+  assert.equal(after.exits.length, 0);
+  tick(1);
+  assert.equal(after.exits.length, 1);
+  await after.exits[0];
+});
+
+test('recargar luego del vencimiento no recupera el perfil ni rota la cookie', async t => {
+  const { tick } = clock(t);
+  const a = await client();
+  await a.signIn('A', 'test');
+  tick(16);
+  const b = await client();
+  assert.equal(await b.recoverSession(), null);
+  assert.equal(b.count(refresh), 0);
+  assert.equal(b.count('users/me/'), 0);
+  assert.equal(b.count(logout), 1);
+});
+
+test('una pestaña anterior y su sincronización pendiente no prolongan otro login', async t => {
+  const { tick } = clock(t);
+  const { first, b } = await pair();
+  tick(1);
+  first.fire('mousemove');
+  t.mock.timers.tick(50);
+  first.fire('mousemove');
+  await b.signIn('B', 'test');
+  const active = monitor(b);
+  tick(14);
+  first.fire('keydown');
+  tick(1);
+  assert.equal(first.exits.length, 0);
+  assert.equal(active.exits.length, 1);
+  await active.exits[0];
+});
+
+test('cierre manual desde cualquiera cancela los dos temporizadores sin otro logout', async t => {
+  const { tick } = clock(t);
+  for (const side of ['a', 'b']) {
+    const tabs = await pair();
+    tick(10);
+    await tabs[side].signOut();
+    tabs.first.fire('focus');
+    tabs.second.fire('pageshow');
+    tick(20);
+    assert.equal(tabs.first.exits.length + tabs.second.exits.length, 0);
+    assert.equal(tabs[side].count(logout), 1);
+  }
+});
+
+test('limita movimientos, conserva el último al ocultar y limpia la escritura pendiente', async t => {
+  const { tick, writes } = clock(t);
+  const { first, second } = await pair();
+  tick(1);
+  const initial = writes();
+  for (let i = 0; i < 100; i++) {
+    t.mock.timers.tick(5);
+    first.fire('mousemove');
+  }
+  assert.equal(writes() - initial, 1);
+  first.fire('pagehide');
+  first.stop();
+  first.fire('mousemove');
+  assert.equal(writes() - initial, 2);
+  t.mock.timers.tick(15 * minute - 1);
+  assert.equal(second.exits.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(second.exits.length, 1);
+  await second.exits[0];
+  assert.equal(writes() - initial, 2);
 });

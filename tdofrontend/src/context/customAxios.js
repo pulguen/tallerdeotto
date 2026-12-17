@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { forgetActivity, isInactive, startActivity } from '../hooks/inactivity.js';
 
 const api = axios.create({
   baseURL: (import.meta.env?.VITE_API_BASE_URL || '/api/').replace(/\/?$/, '/'),
@@ -72,6 +73,10 @@ function revision() {
 
 function synchronize() {
   if (identity && (closed() || revision() !== identity.version)) clearSession();
+}
+
+export function currentSessionVersion() {
+  return identity && !closed() && revision() === identity.version ? identity.version : null;
 }
 
 // El servidor valida la firma. Aquí sólo comparamos la continuidad del access.
@@ -169,6 +174,11 @@ async function profile(id) {
 }
 
 export async function recoverSession() {
+  const version = revision();
+  if (version && !closed() && isInactive(version)) {
+    await closeVersion(version);
+    return null;
+  }
   const id = generation;
   await renew(true);
   return profile(id);
@@ -181,7 +191,10 @@ export async function signIn(username, password) {
     if (id !== generation) return;
     const { data } = await sessionPost(loginUrl, { username, password });
     if (id !== generation) return;
+    const previous = revision();
     acceptAccess(data.access);
+    if (previous !== identity.version) forgetActivity(previous);
+    startActivity(identity.version);
     markLogout(false);
     notifyTabs();
   });
@@ -191,9 +204,14 @@ export async function signIn(username, password) {
 export function signOut() {
   synchronize();
   if (!identity) return Promise.resolve();
-  const sessionVersion = identity.version;
+  return closeVersion(identity.version);
+}
+
+function closeVersion(sessionVersion) {
+  if (revision() !== sessionVersion || closed()) return Promise.resolve();
   clearSession();
   markLogout(true);
+  forgetActivity(sessionVersion);
   notifyTabs();
   return enqueue(async () => {
     if (revision() !== sessionVersion || !closed()) return;
