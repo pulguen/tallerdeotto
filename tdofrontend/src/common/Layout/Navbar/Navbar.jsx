@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import logo from '../../../assets/logoheader.png';
 import { SERVICIOS_DESTACADOS_DEFAULT } from '../../../features/Home/ServiciosDestacados/ServiciosDestacadosData';
+import { useAuth } from '../../../context/useAuth';
 import { useCart } from '../../../context/useCart';
 import './Navbar.css';
 
 const CustomNavbar = () => {
+  const { user, loading, logout, access } = useAuth();
   const { cartCount, openCart } = useCart();
 
   return (
@@ -67,6 +69,18 @@ const CustomNavbar = () => {
                 </NavDropdown.Item>
               ))}
             </NavDropdown>
+            {!loading && user && (
+              <NavDropdown title="Cuenta" id="cuenta-nav-dropdown">
+                {access.canManageMessages && (
+                  <NavDropdown.Item as={Link} to={access.home} eventKey="control">
+                    {access.isAdmin ? 'Control' : 'Mensajes'}
+                  </NavDropdown.Item>
+                )}
+                <NavDropdown.Item as="button" onClick={logout} eventKey="logout">
+                  Cerrar sesión
+                </NavDropdown.Item>
+              </NavDropdown>
+            )}
           </Nav>
         </Navbar.Collapse>
       </Container>

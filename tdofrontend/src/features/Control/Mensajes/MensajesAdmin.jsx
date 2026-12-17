@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../../context/useAuth';
 import axios from '../../../context/customAxios';
 import Swal from 'sweetalert2';
 import CustomButton from '../../../common/Components/Button/CustomButton';
@@ -7,6 +8,7 @@ import EmptyState from '../../../common/Components/Feedback/EmptyState';
 import './MensajesAdmin.css';
 
 const MensajesAdmin = () => {
+    const { access: { isAdmin } } = useAuth();
     const [mensajes, setMensajes] = useState([]);
     const [config, setConfig] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -43,13 +45,13 @@ const MensajesAdmin = () => {
 
     const loadData = async () => {
         setLoading(true);
-        await Promise.all([fetchMensajes(), fetchConfig()]);
+        await Promise.all([fetchMensajes(), isAdmin && fetchConfig()]);
         setLoading(false);
     };
 
     useEffect(() => {
         loadData();
-    }, [filter]);
+    }, [filter, isAdmin]);
 
     const handleMarkAsRead = async (id, currentStatus) => {
         try {
@@ -109,6 +111,7 @@ const MensajesAdmin = () => {
 
     const handleUpdateConfig = async (e) => {
         e.preventDefault();
+        if (!isAdmin) return;
         const email = e.target.email_destino.value;
         try {
             await axios.post('contacto/configuracion/', { email_destino: email });
@@ -142,16 +145,18 @@ const MensajesAdmin = () => {
                     >
                         Listado
                     </button>
-                    <button
-                        className={`mensaje-tab ${activeTab === 'config' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('config')}
-                    >
-                        Configuración Email
-                    </button>
+                    {isAdmin && (
+                        <button
+                            className={`mensaje-tab ${activeTab === 'config' ? 'active' : ''}`}
+                            onClick={() => setActiveTab('config')}
+                        >
+                            Configuración Email
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {activeTab === 'mensajes' ? (
+            {!isAdmin || activeTab === 'mensajes' ? (
                 <>
                     <div className="mensajes-filters">
                         <select

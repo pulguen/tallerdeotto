@@ -111,7 +111,6 @@ class LogoutAndBlacklistView(APIView):
         response = Response({'detail': 'Logged out'}, status=status.HTTP_200_OK)
         response.delete_cookie(
             key=cookie_name,
-            secure=not settings.DEBUG,
             samesite='Lax'
         )
         return response

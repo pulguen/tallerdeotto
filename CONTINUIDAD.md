@@ -2,7 +2,13 @@
 
 Rama `fix/tdo-003-seguridad-estabilidad` desde `efe1f06`.
 
-TDO-003B implementado sobre `a8e22be`, sin commit. La API usa grupos en
+TDO-003C implementado sobre `e5b755a` (TDO-003B), sin commit. El frontend
+resuelve grupos e is_superuser desde users/me/ antes de montar rutas privadas.
+Admin y superusuario van a /admin, Staff a /mensajes y el resto al inicio.
+Cuenta permite salir desde páginas públicas. Logout envía el token y Django
+borra la cookie con la firma compatible. La política de la API sigue vigente.
+
+TDO-003B centralizó los permisos por grupo en
 `apps/common`. Trabajos y etiquetas admiten lectura pública y escritura Admin.
 Contacto admite creación pública, gestión Staff/Admin y configuración Admin.
 Finanzas sólo Admin. El superusuario tiene acceso completo y uso exclusivo
@@ -28,6 +34,10 @@ heredadas de ingresos. La reversión no vuelve a concederlas.
 
 ## Validaciones y límites
 
+- TDO-003C pasó build (advertencia de tamaño), git diff --check y 9 pruebas
+  de usuarios. Chrome con Django y SQLite en memoria cubrió siete perfiles,
+  acceso directo, recarga, login, logout y menú a 390 y 1280 px. Con perfil
+  demorado no aparecieron vistas privadas ni consultas restringidas indebidas.
 - TDO-003B pasó Django check, 19 pruebas (13 previas) y git diff --check.
   Migración repetida desde la matriz anterior y dos migrate desde SQLite
   vacía en memoria con 3 grupos y 8 asignaciones para Admin. Sin cambios
@@ -39,9 +49,7 @@ heredadas de ingresos. La reversión no vuelve a concederlas.
 
 ## Pendientes
 
-- Validar permisos del panel y la API con usuarios reales de prueba. La gestión
-  de trabajos exige grupo Admin o superusuario. Staff por sí solo no alcanza.
-- Probar frontend y backend juntos, incluida la galería desde el panel.
+- Probar la edición de la galería desde el panel con multimedia de prueba.
   Verificar posibles archivos huérfanos si falla la limpieza posterior al commit.
 - Tras un redespliegue, comprobar que una imagen previa sigue en disco y abre
   por su URL. El comando de almacenamiento sólo comprueba el acceso actual.

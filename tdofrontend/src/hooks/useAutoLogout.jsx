@@ -3,9 +3,10 @@ import { useEffect } from 'react';
 import { useAuth } from '../context/useAuth';
 
 export default function useAutoLogout(timeout = 15 * 60 * 1000) {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
   useEffect(() => {
+    if (!user) return;
     let timerId;
 
     const resetTimer = () => {
@@ -23,5 +24,5 @@ export default function useAutoLogout(timeout = 15 * 60 * 1000) {
       clearTimeout(timerId);
       events.forEach(evt => window.removeEventListener(evt, resetTimer));
     };
-  }, [logout, timeout]);
+  }, [user, logout, timeout]);
 }

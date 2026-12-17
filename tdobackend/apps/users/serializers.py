@@ -14,9 +14,9 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
         fields = [
-            'id', 'username', 'email', 'first_name', 'last_name', 'phone_number', 'groups'
+            'id', 'username', 'email', 'first_name', 'last_name', 'phone_number', 'groups', 'is_superuser'
         ]
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'is_superuser']
 
 
 class RegistrationSerializer(UserSerializer):
